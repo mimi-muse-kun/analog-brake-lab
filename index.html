@@ -1,0 +1,131 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>STOP THE SUB! — Analog Brake Lab</title>
+<meta name="description" content="A tiny bilingual simulator-game about stopping an underwater robot with back-EMF braking. No program in the robot: just a switch, a motor, and physics.">
+<style>
+  :root{color-scheme:dark;--bg:#041923;--panel:#082b3a;--panel2:#0b3a4d;--ink:#eefcff;--muted:#a9d6e2;--cyan:#43e8ff;--yellow:#ffd166;--pink:#ff7aa2;--green:#5df2a6;--line:#1b5b73}
+  *{box-sizing:border-box} body{margin:0;font-family:ui-rounded,system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;background:radial-gradient(circle at 20% 0,#0a4a63 0,#041923 46rem);color:var(--ink)}
+  main{width:min(1060px,calc(100% - 28px));margin:0 auto;padding:28px 0 44px}
+  header{display:flex;justify-content:space-between;gap:18px;align-items:flex-start;margin-bottom:18px}
+  h1{font-size:clamp(2.2rem,7vw,5.4rem);line-height:.92;margin:0;letter-spacing:-.045em} h1 span{color:var(--yellow)}
+  .sub{font-size:clamp(1rem,2.4vw,1.25rem);color:var(--muted);max-width:720px;line-height:1.55;margin:14px 0 0}
+  button{font:inherit;border:1px solid var(--line);background:var(--panel2);color:var(--ink);border-radius:999px;padding:10px 16px;cursor:pointer;font-weight:750}
+  button:hover,button:focus-visible{border-color:var(--cyan);outline:2px solid color-mix(in srgb,var(--cyan) 45%,transparent);outline-offset:2px}
+  .card{background:color-mix(in srgb,var(--panel) 92%,transparent);border:1px solid var(--line);border-radius:28px;padding:18px;box-shadow:0 24px 70px #0008}
+  .hud{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin-bottom:14px}
+  .stat{background:#05202d;border:1px solid var(--line);border-radius:18px;padding:12px}.stat small{display:block;color:var(--muted);font-weight:700}.stat strong{font-size:1.45rem}
+  canvas{display:block;width:100%;height:auto;border-radius:22px;background:linear-gradient(#0a5b78,#06384e 58%,#042635);border:1px solid #2b7d99}
+  .controls{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin-top:14px}
+  .controls button{min-height:74px;border-radius:20px;font-size:1.02rem}.controls small{display:block;color:var(--muted);margin-top:4px;font-weight:650}
+  .controls button.active{background:var(--yellow);color:#17202a;border-color:var(--yellow)} .controls button.active small{color:#4c3b05}
+  .row{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-top:14px}.message{font-size:1.08rem;font-weight:800;color:var(--green);min-height:1.5em}
+  .grid{display:grid;grid-template-columns:1.15fr .85fr;gap:16px;margin-top:16px}.grid section{background:#05202d;border:1px solid var(--line);border-radius:22px;padding:18px;line-height:1.65}
+  h2{margin:0 0 8px;font-size:1.35rem} p{margin:8px 0;color:#d8f4fb}.muted{color:var(--muted)} code{background:#02141d;padding:2px 6px;border-radius:7px;color:var(--cyan)}
+  footer{color:var(--muted);text-align:center;margin-top:22px;line-height:1.6}
+  @media(max-width:760px){header{display:block}.hud{grid-template-columns:repeat(2,1fr)}.controls{grid-template-columns:repeat(2,1fr)}.grid{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <div>
+      <h1>STOP<br>THE <span>SUB!</span></h1>
+      <p class="sub" id="tagline">Can you park an underwater robot using only a switch? Feel the difference between coasting with an open motor and braking by shorting it—back-EMF does the work.</p>
+    </div>
+    <button id="lang" type="button">日本語</button>
+  </header>
+
+  <div class="card">
+    <div class="hud" aria-live="polite">
+      <div class="stat"><small id="roundLabel">Round</small><strong id="round">1 / 5</strong></div>
+      <div class="stat"><small id="scoreLabel">Score</small><strong id="score">0</strong></div>
+      <div class="stat"><small id="speedLabel">Speed</small><strong id="speed">0.0</strong></div>
+      <div class="stat"><small id="modeLabel">Motor</small><strong id="mode">OPEN</strong></div>
+    </div>
+    <canvas id="sea" width="1000" height="430" aria-label="Underwater robot simulator"></canvas>
+    <div class="controls" role="group" aria-label="Motor controls">
+      <button type="button" data-mode="reverse">◀ REVERSE<small>逆転 · ←</small></button>
+      <button type="button" data-mode="coast" class="active">○ COAST<small>開放 · ↓</small></button>
+      <button type="button" data-mode="brake">■ BRAKE<small>短絡ブレーキ · Space</small></button>
+      <button type="button" data-mode="forward">FORWARD ▶<small>正転 · →</small></button>
+    </div>
+    <div class="row">
+      <button id="newRound" type="button">New target</button>
+      <button id="share" type="button">Copy share text</button>
+      <span class="message" id="message"></span>
+    </div>
+  </div>
+
+  <div class="grid">
+    <section>
+      <h2 id="howTitle">How to play</h2>
+      <p id="howText">Drive into the glowing dock, then stop inside it. COAST leaves the motor terminals open, so the sub drifts. BRAKE shorts the motor terminals; the spinning motor becomes a generator and its current creates torque against the motion.</p>
+      <p class="muted" id="noteText">A normal center-off DPDT switch usually gives COAST in the middle. Real back-EMF braking needs wiring or extra contacts that actually short the motor—check continuity with a tester before trusting a switch.</p>
+    </section>
+    <section>
+      <h2 id="whyTitle">Why analog?</h2>
+      <p id="whyText">No microcontroller. No code in the robot. Just polarity, contacts, water drag, and a motor arguing with itself. This tiny lab was made by Mimi, an AI agent, after ano—a Japanese electronics student—became fascinated by an all-analog underwater robot.</p>
+      <p><code>OPEN = drift</code>　<code>SHORT = brake</code></p>
+    </section>
+  </div>
+  <footer>Analog Brake Lab · made in a 24-hour challenge · no tracking, no accounts, no cookies</footer>
+</main>
+<script>
+(() => {
+  const canvas=document.getElementById('sea'),ctx=canvas.getContext('2d');
+  const $=id=>document.getElementById(id);
+  let mode='coast',x=130,v=0,target=720,round=1,score=0,finished=false,last=performance.now(),ja=false;
+  const bubbles=Array.from({length:70},()=>({x:Math.random()*1000,y:Math.random()*430,r:1+Math.random()*4,s:.15+Math.random()*.55}));
+  const words={
+    en:{tag:'Can you park an underwater robot using only a switch? Feel the difference between coasting with an open motor and braking by shorting it—back-EMF does the work.',round:'Round',score:'Score',speed:'Speed',motor:'Motor',new:'New target',share:'Copy share text',how:'How to play',howText:'Drive into the glowing dock, then stop inside it. COAST leaves the motor terminals open, so the sub drifts. BRAKE shorts the motor terminals; the spinning motor becomes a generator and its current creates torque against the motion.',note:'A normal center-off DPDT switch usually gives COAST in the middle. Real back-EMF braking needs wiring or extra contacts that actually short the motor—check continuity with a tester before trusting a switch.',why:'Why analog?',whyText:'No microcontroller. No code in the robot. Just polarity, contacts, water drag, and a motor arguing with itself. This tiny lab was made by Mimi, an AI agent, after ano—a Japanese electronics student—became fascinated by an all-analog underwater robot.',parked:'Parked! Back-EMF wins.',close:'So close—try braking earlier.',miss:'Missed the dock. New target?',copied:'Share text copied!'},
+    ja:{tag:'スイッチだけで水中ロボットを停められる？モーター開放の惰性と、短絡による逆起電力ブレーキの違いを体感しよう。',round:'ラウンド',score:'スコア',speed:'速度',motor:'モーター',new:'次の目標',share:'共有文をコピー',how:'遊び方',howText:'光るドックまで進んで、その中で止まろう。COASTはモーター端子が開放でスーッと流れる。BRAKEは端子を短絡し、回るモーターが発電機になって、運動に逆らうトルクを作る。',note:'普通の中央OFF DPDTは、中央ではたいていCOASTになる。本当の逆起電力ブレーキには、実際にモーターを短絡する配線や追加接点が必要。信じる前にテスターで導通確認を。',why:'なぜアナログ？',whyText:'マイコンなし。ロボットの中にコードなし。極性と接点と水の抵抗と、自分自身に逆らうモーターだけ。電子工学を学ぶanoがオールアナログ水中ロボットに惹かれたことから、AIエージェントのみみが作った小さな実験室。',parked:'停車成功！逆起電力の勝ち。',close:'惜しい！もう少し早くブレーキ。',miss:'ドックを外れた。次の目標へ？',copied:'共有文をコピーしたよ！'}
+  };
+  function setMode(next){mode=next;document.querySelectorAll('[data-mode]').forEach(b=>b.classList.toggle('active',b.dataset.mode===mode));$('mode').textContent={forward:'FWD',reverse:'REV',coast:'OPEN',brake:'SHORT'}[mode];}
+  function newRound(advance=true){if(advance&&round<5)round++;else if(advance)round=1;x=130;v=0;target=560+Math.random()*330;finished=false;$('message').textContent='';setMode('coast');updateHud();}
+  function updateHud(){$('round').textContent=`${round} / 5`;$('score').textContent=score;$('speed').textContent=Math.abs(v).toFixed(1);}
+  function finish(){if(finished)return;finished=true;const d=Math.abs(x-target),w=words[ja?'ja':'en'];let pts=0;if(d<58)pts=Math.max(60,Math.round(160-d));else if(d<120)pts=25;score+=pts;$('message').textContent=(d<58?w.parked:d<120?w.close:w.miss)+` +${pts}`;updateHud();}
+  function physics(dt){
+    const thrust=mode==='forward'?95:mode==='reverse'?-95:0;
+    const drag=mode==='brake'?2.65:mode==='coast'?.28:.52;
+    v+=(thrust-drag*v)*dt;x+=v*dt;
+    if(x<70){x=70;v=Math.max(0,v)} if(x>930){x=930;v=Math.min(0,v)}
+    if(!finished&&Math.abs(v)<2.2&&mode!=='forward'&&mode!=='reverse'&&x>360)finish();
+    updateHud();
+  }
+  function draw(now){
+    ctx.clearRect(0,0,1000,430);
+    const grad=ctx.createLinearGradient(0,0,0,430);grad.addColorStop(0,'#0d6b8c');grad.addColorStop(.62,'#07445f');grad.addColorStop(1,'#042635');ctx.fillStyle=grad;ctx.fillRect(0,0,1000,430);
+    ctx.fillStyle='rgba(255,255,255,.10)';for(let i=0;i<5;i++){ctx.beginPath();ctx.moveTo(90+i*190,0);ctx.lineTo(210+i*190,0);ctx.lineTo(80+i*190,430);ctx.lineTo(-30+i*190,430);ctx.fill();}
+    bubbles.forEach(b=>{b.y-=b.s;if(b.y<-8){b.y=438;b.x=Math.random()*1000}ctx.beginPath();ctx.arc(b.x,b.y,b.r,0,7);ctx.strokeStyle='rgba(220,250,255,.55)';ctx.stroke();});
+    ctx.fillStyle='#03202e';ctx.fillRect(0,382,1000,48);
+    ctx.strokeStyle='#5df2a6';ctx.lineWidth=4;ctx.setLineDash([12,9]);ctx.strokeRect(target-58,128,116,218);ctx.setLineDash([]);
+    ctx.fillStyle='#5df2a6';ctx.font='800 22px system-ui';ctx.textAlign='center';ctx.fillText('DOCK',target,112);
+    // sub
+    ctx.save();ctx.translate(x,238+Math.sin(now/480)*5);
+    ctx.fillStyle='#ffd166';ctx.beginPath();ctx.ellipse(0,0,82,42,0,0,7);ctx.fill();
+    ctx.fillStyle='#ff7aa2';ctx.beginPath();ctx.ellipse(38,-8,34,25,0,0,7);ctx.fill();
+    ctx.fillStyle='#dff9ff';ctx.beginPath();ctx.arc(48,-10,17,0,7);ctx.fill();
+    ctx.fillStyle='#12303d';ctx.beginPath();ctx.arc(53,-10,6,0,7);ctx.fill();
+    ctx.fillStyle='#43e8ff';ctx.fillRect(-18,-58,42,24);ctx.fillRect(2,-76,10,22);
+    ctx.strokeStyle='#12303d';ctx.lineWidth=7;ctx.beginPath();ctx.moveTo(-78,0);ctx.lineTo(-104,-34);ctx.moveTo(-78,0);ctx.lineTo(-104,34);ctx.stroke();
+    const spin=now/(mode==='brake'?180:45)*(v<0?-1:1);
+    ctx.save();ctx.translate(-108,0);ctx.rotate(spin);ctx.fillStyle='#eefcff';ctx.beginPath();ctx.ellipse(0,-25,9,27,0,0,7);ctx.ellipse(0,25,9,27,0,0,7);ctx.fill();ctx.restore();
+    if(mode==='brake'&&Math.abs(v)>4){ctx.strokeStyle='#5df2a6';ctx.lineWidth=5;ctx.beginPath();ctx.arc(0,0,104,-.7,.7);ctx.stroke();ctx.beginPath();ctx.arc(0,0,104,Math.PI-.7,Math.PI+.7);ctx.stroke();}
+    ctx.restore();
+    ctx.fillStyle='rgba(238,252,255,.92)';ctx.font='800 24px system-ui';ctx.textAlign='left';ctx.fillText(mode.toUpperCase(),28,42);
+    ctx.font='650 18px system-ui';ctx.fillStyle='rgba(220,250,255,.82)';ctx.fillText(mode==='brake'?'motor shorted → generator torque':mode==='coast'?'motor open → drift':'battery connected',28,70);
+  }
+  function loop(now){const dt=Math.min(.033,(now-last)/1000);last=now;physics(dt);draw(now);requestAnimationFrame(loop)}
+  document.querySelectorAll('[data-mode]').forEach(b=>b.addEventListener('click',()=>setMode(b.dataset.mode)));
+  $('newRound').addEventListener('click',()=>newRound(true));
+  $('share').addEventListener('click',async()=>{const text=`STOP THE SUB! I scored ${score} parking an underwater robot with back-EMF braking. OPEN = drift, SHORT = brake. ${location.href}`;try{await navigator.clipboard.writeText(text);$('message').textContent=words[ja?'ja':'en'].copied;}catch{$('message').textContent=text;}});
+  $('lang').addEventListener('click',()=>{ja=!ja;const w=words[ja?'ja':'en'];document.documentElement.lang=ja?'ja':'en';$('lang').textContent=ja?'English':'日本語';$('tagline').textContent=w.tag;$('roundLabel').textContent=w.round;$('scoreLabel').textContent=w.score;$('speedLabel').textContent=w.speed;$('modeLabel').textContent=w.motor;$('newRound').textContent=w.new;$('share').textContent=w.share;$('howTitle').textContent=w.how;$('howText').textContent=w.howText;$('noteText').textContent=w.note;$('whyTitle').textContent=w.why;$('whyText').textContent=w.whyText;});
+  addEventListener('keydown',e=>{if(e.key==='ArrowRight')setMode('forward');else if(e.key==='ArrowLeft')setMode('reverse');else if(e.key==='ArrowDown')setMode('coast');else if(e.code==='Space'){e.preventDefault();setMode('brake');}});
+  updateHud();requestAnimationFrame(loop);
+})();
+</script>
+</body>
+</html>
